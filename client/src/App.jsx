@@ -1,0 +1,147 @@
+import { useState } from 'react'
+import { selectTopic, suggestTopics } from './api/topics'
+import './App.css'
+
+function App() {
+  const [seed, setSeed] = useState('')
+  const [sessionId, setSessionId] = useState(null)
+  const [suggestions, setSuggestions] = useState([])
+  const [selectedId, setSelectedId] = useState(null)
+  const [confirmed, setConfirmed] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSuggest(event) {
+    event.preventDefault()
+    setError('')
+    setConfirmed(null)
+    setSelectedId(null)
+    setLoading(true)
+
+    try {
+      const data = await suggestTopics(seed)
+      setSessionId(data.sessionId)
+      setSuggestions(data.suggestions)
+    } catch (err) {
+      setSuggestions([])
+      setSessionId(null)
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleConfirm() {
+    if (!sessionId || !selectedId) return
+    setError('')
+    setSelecting(true)
+
+    try {
+      const data = await selectTopic(sessionId, selectedId)
+      setConfirmed(data.selectedSuggestion)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSelecting(false)
+    }
+  }
+
+  return (
+    <div className="page">
+      <div className="atmosphere" aria-hidden="true" />
+
+      <header className="brand-bar">
+        <p className="brand">Framecast</p>
+        <p className="step">STEP 01 · 주제 선정</p>
+      </header>
+
+      <main className="stage">
+        <section className="intro">
+          <h1>어떤 주제로 쇼츠를 만들까요?</h1>
+          <p>
+            관심 키워드를 넣으면 숏폼용 주제 후보를 최대 5개까지 제안합니다.
+            마음에 드는 하나를 고르면 다음 단계로 이어집니다.
+          </p>
+        </section>
+
+        <form className="seed-form" onSubmit={handleSuggest}>
+          <label htmlFor="seed">주제 키워드</label>
+          <div className="seed-row">
+            <input
+              id="seed"
+              name="seed"
+              value={seed}
+              onChange={(event) => setSeed(event.target.value)}
+              placeholder="예: 아침 루틴, 직장인 재테크, 홈트레이닝"
+              maxLength={120}
+              autoComplete="off"
+              disabled={loading}
+            />
+            <button type="submit" disabled={loading || !seed.trim()}>
+              {loading ? '제안 중…' : '주제 제안'}
+            </button>
+          </div>
+        </form>
+
+        {error ? <p className="error" role="alert">{error}</p> : null}
+
+        {suggestions.length > 0 ? (
+          <section className="suggestions" aria-live="polite">
+            <div className="suggestions-head">
+              <h2>제안된 주제</h2>
+              <p>“{seed.trim()}” 기준으로 뽑은 후보입니다.</p>
+            </div>
+
+            <ul className="suggestion-list">
+              {suggestions.map((item, index) => {
+                const isActive = selectedId === item.id
+                return (
+                  <li key={item.id} style={{ '--i': index }}>
+                    <button
+                      type="button"
+                      className={`suggestion ${isActive ? 'is-active' : ''}`}
+                      onClick={() => setSelectedId(item.id)}
+                      aria-pressed={isActive}
+                    >
+                      <span className="suggestion-index">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className="suggestion-body">
+                        <strong>{item.title}</strong>
+                        <span className="angle">{item.angle}</span>
+                        <span className="hook">훅 · {item.hook}</span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            <div className="actions">
+              <button
+                type="button"
+                className="confirm"
+                onClick={handleConfirm}
+                disabled={!selectedId || selecting}
+              >
+                {selecting ? '저장 중…' : '이 주제로 진행'}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {confirmed ? (
+          <section className="confirmed" aria-live="polite">
+            <h2>주제가 확정되었습니다</h2>
+            <p className="confirmed-title">{confirmed.title}</p>
+            <p>{confirmed.angle}</p>
+            <p className="next-note">다음 단계(영상 생성)는 이후 이어서 붙입니다.</p>
+          </section>
+        ) : null}
+      </main>
+    </div>
+  )
+}
+
+export default App
