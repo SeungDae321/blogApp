@@ -34,7 +34,7 @@ const ANGLES = [
   {
     label: '체크리스트',
     title: (seed) => `${seed} 시작 전 체크리스트`,
-    angle: (seed) => `${seed}를 시작하기 전에 확인할 항목을 짧게 안내`,
+    angle: (seed) => `${seed} 시작 전에 확인할 항목을 짧게 안내`,
     hook: (seed) => `${seed} 하기 전에 이것부터 보세요`,
   },
   {
