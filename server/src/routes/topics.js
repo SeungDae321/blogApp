@@ -24,10 +24,8 @@ function serializeSession(session) {
 router.post('/suggest', async (req, res, next) => {
   try {
     const count = req.body?.count;
-    const { originalSeed, seed, wasCorrected, suggestions } = generateTopicSuggestions(
-      req.body?.seed,
-      count
-    );
+    const { originalSeed, seed, wasCorrected, suggestions, source } =
+      await generateTopicSuggestions(req.body?.seed, count);
 
     const session = await TopicSession.create({
       seed,
@@ -43,6 +41,7 @@ router.post('/suggest', async (req, res, next) => {
       originalSeed: session.originalSeed,
       wasCorrected: session.wasCorrected,
       status: session.status,
+      source,
       suggestions: session.suggestions,
       createdAt: session.createdAt,
     });

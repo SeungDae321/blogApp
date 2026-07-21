@@ -42,11 +42,21 @@ npm run dev:client   # http://localhost:5173
 
 선택한 주제를 세션에 저장합니다.
 
+### `POST /api/topics/:sessionId/script`
+
+선택된 주제로 스크립트 초안을 생성합니다. 다시 호출하면 버전을 올려 재생성합니다.
+
+### `POST /api/topics/:sessionId/script/approve`
+
+스크립트 초안을 승인합니다. 승인 후에는 재생성이 차단됩니다.
+
 ### `GET /api/topics/:sessionId`
 
-세션 상태와 선택 결과를 조회합니다.
+세션 상태와 선택/스크립트 결과를 조회합니다.
 
 ## 참고
 
 - 기존 블로그 프로토타입은 `legacy-blog/`에 보관되어 있습니다.
-- 주제 생성기는 현재 LLM 없이 로컬 휴리스틱으로 동작합니다. 같은 인터페이스로 이후 LLM 연동이 가능합니다.
+- 주제 제안기는 `OPENAI_API_KEY`가 있으면 OpenAI(`gpt-4.1-mini`)를 사용하고, 없거나 실패하면 로컬 휴리스틱으로 fallback합니다.
+- 스크립트 생성기는 아직 로컬 휴리스틱입니다.
+- API 키는 `server/.env`에만 넣고 커밋하지 마세요.

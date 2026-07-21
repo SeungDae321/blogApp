@@ -1,12 +1,28 @@
-const { describe, it } = require('node:test');
+const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   generateTopicSuggestions,
   normalizeSeed,
   correctSeed,
+  buildHeuristicSuggestions,
 } = require('./topicGenerator');
 
 describe('topicGenerator', () => {
+  const originalKey = process.env.OPENAI_API_KEY;
+
+  before(() => {
+    // Force heuristic path in unit tests.
+    delete process.env.OPENAI_API_KEY;
+  });
+
+  after(() => {
+    if (originalKey === undefined) {
+      delete process.env.OPENAI_API_KEY;
+    } else {
+      process.env.OPENAI_API_KEY = originalKey;
+    }
+  });
+
   it('normalizes whitespace and trims seed', () => {
     assert.equal(normalizeSeed('  다이어트   팁  '), '다이어트 팁');
   });
@@ -24,25 +40,40 @@ describe('topicGenerator', () => {
     assert.equal(result.wasCorrected, false);
   });
 
-  it('returns at most 5 suggestions with corrected seed', () => {
-    const result = generateTopicSuggestions('건강ㅂ', 8);
-    assert.equal(result.suggestions.length, 5);
-    assert.equal(result.seed, '건강');
-    assert.equal(result.wasCorrected, true);
-    for (const item of result.suggestions) {
+  it('buildHeuristicSuggestions returns at most requested count', () => {
+    const suggestions = buildHeuristicSuggestions('건강', 5);
+    assert.equal(suggestions.length, 5);
+    for (const item of suggestions) {
       assert.ok(item.id);
       assert.ok(item.title.includes('건강'));
-      assert.ok(!item.title.includes('ㅂ'));
       assert.ok(item.angle);
       assert.ok(item.hook);
     }
   });
 
-  it('rejects empty seed', () => {
-    assert.throws(() => generateTopicSuggestions('   '), (error) => error.status === 400);
+  it('falls back to heuristic when OPENAI_API_KEY is missing', async () => {
+    const result = await generateTopicSuggestions('건강ㅂ', 8);
+    assert.equal(result.suggestions.length, 5);
+    assert.equal(result.seed, '건강');
+    assert.equal(result.wasCorrected, true);
+    assert.equal(result.source, 'heuristic');
+    for (const item of result.suggestions) {
+      assert.ok(item.title.includes('건강'));
+      assert.ok(!item.title.includes('ㅂ'));
+    }
   });
 
-  it('rejects seed that becomes empty after correction', () => {
-    assert.throws(() => generateTopicSuggestions('ㅂㄱ'), (error) => error.status === 400);
+  it('rejects empty seed', async () => {
+    await assert.rejects(
+      () => generateTopicSuggestions('   '),
+      (error) => error.status === 400
+    );
+  });
+
+  it('rejects seed that becomes empty after correction', async () => {
+    await assert.rejects(
+      () => generateTopicSuggestions('ㅂㄱ'),
+      (error) => error.status === 400
+    );
   });
 });

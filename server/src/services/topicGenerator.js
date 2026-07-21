@@ -1,4 +1,5 @@
 const { nanoid } = require('nanoid');
+const OpenAI = require('openai');
 
 const ANGLES = [
   {
@@ -79,12 +80,94 @@ function pickAngles(count) {
   return shuffled.slice(0, count);
 }
 
+function buildHeuristicSuggestions(seed, count) {
+  const angles = pickAngles(count);
+  return angles.map((template) => ({
+    id: nanoid(10),
+    title: template.title(seed),
+    angle: template.angle(seed),
+    hook: template.hook(seed),
+  }));
+}
+
+function normalizeSuggestionItems(items, seed, count) {
+  if (!Array.isArray(items)) return [];
+
+  return items
+    .filter(
+      (item) =>
+        item &&
+        typeof item.title === 'string' &&
+        typeof item.angle === 'string' &&
+        typeof item.hook === 'string' &&
+        item.title.trim() &&
+        item.angle.trim() &&
+        item.hook.trim()
+    )
+    .slice(0, count)
+    .map((item) => ({
+      id: nanoid(10),
+      title: item.title.trim().slice(0, 120),
+      angle: item.angle.trim().slice(0, 240),
+      hook: item.hook.trim().slice(0, 160),
+    }));
+}
+
+async function generateWithOpenAI(seed, count) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+
+  const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+  const client = new OpenAI({ apiKey });
+
+  const response = await client.chat.completions.create({
+    model,
+    temperature: 0.8,
+    response_format: { type: 'json_object' },
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are a Korean short-form content strategist for YouTube Shorts, Instagram Reels, and TikTok. ' +
+          'Return only valid JSON. No markdown.',
+      },
+      {
+        role: 'user',
+        content: [
+          `시드 키워드: "${seed}"`,
+          `유튜브 쇼츠/인스타 릴스/틱톡용 주제 후보를 정확히 ${count}개 만들어줘.`,
+          '각 후보는 서로 다른 각도여야 하고, 첫 1초에 멈출 수 있는 훅이 있어야 해.',
+          '한국어로 작성하고, 아래 JSON 형식만 반환해:',
+          '{"suggestions":[{"title":"...","angle":"...","hook":"..."}]}',
+          '- title: 클릭하고 싶은 짧은 주제 제목',
+          '- angle: 콘텐츠 접근 방식 한 문장',
+          '- hook: 영상 첫 대사/자막용 한 문장',
+        ].join('\n'),
+      },
+    ],
+  });
+
+  const content = response.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error('OpenAI returned an empty response');
+  }
+
+  const parsed = JSON.parse(content);
+  const suggestions = normalizeSuggestionItems(parsed.suggestions, seed, count);
+  if (suggestions.length === 0) {
+    throw new Error('OpenAI returned no usable suggestions');
+  }
+
+  return suggestions;
+}
+
 /**
  * Generate up to 5 short-form topic suggestions from a seed keyword.
- * Local/heuristic for now so the flow works without an LLM API key.
- * Swap this module later for an LLM-backed generator with the same return shape.
+ * Uses OpenAI when OPENAI_API_KEY is set; falls back to local templates on failure.
  */
-function generateTopicSuggestions(seedInput, count = 5) {
+async function generateTopicSuggestions(seedInput, count = 5) {
   const { originalSeed, seed, wasCorrected } = correctSeed(seedInput);
 
   if (!originalSeed) {
@@ -100,20 +183,28 @@ function generateTopicSuggestions(seedInput, count = 5) {
   }
 
   const safeCount = Math.min(5, Math.max(1, Number(count) || 5));
-  const angles = pickAngles(safeCount);
+  let suggestions;
+  let source = 'heuristic';
 
-  const suggestions = angles.map((template) => ({
-    id: nanoid(10),
-    title: template.title(seed),
-    angle: template.angle(seed),
-    hook: template.hook(seed),
-  }));
+  try {
+    const llmSuggestions = await generateWithOpenAI(seed, safeCount);
+    if (llmSuggestions?.length) {
+      suggestions = llmSuggestions;
+      source = 'openai';
+    } else {
+      suggestions = buildHeuristicSuggestions(seed, safeCount);
+    }
+  } catch (error) {
+    console.warn('OpenAI topic generation failed, using heuristic fallback:', error.message);
+    suggestions = buildHeuristicSuggestions(seed, safeCount);
+  }
 
   return {
     originalSeed,
     seed,
     wasCorrected,
     suggestions,
+    source,
   };
 }
 
@@ -121,4 +212,5 @@ module.exports = {
   generateTopicSuggestions,
   normalizeSeed,
   correctSeed,
+  buildHeuristicSuggestions,
 };

@@ -149,7 +149,7 @@ function App() {
               disabled={loading || selecting || scriptLoading}
             />
             <button type="submit" disabled={loading || !seed.trim()}>
-              {loading ? '제안 중…' : '주제 제안'}
+              {loading ? 'AI가 주제 제안 중…' : '주제 제안'}
             </button>
           </div>
         </form>
