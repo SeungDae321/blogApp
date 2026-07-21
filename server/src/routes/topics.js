@@ -2,6 +2,7 @@ const express = require('express');
 const TopicSession = require('../models/TopicSession');
 const { generateTopicSuggestions } = require('../services/topicGenerator');
 const { generateScriptDraft } = require('../services/scriptGenerator');
+const { renderVideoFromScript } = require('../services/videoRenderer');
 
 const router = express.Router();
 
@@ -16,6 +17,7 @@ function serializeSession(session) {
     selectedSuggestionId: session.selectedSuggestionId,
     selectedSuggestion: session.selectedSuggestion,
     script: session.script || null,
+    video: session.video || null,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
   };
@@ -79,6 +81,7 @@ router.post('/:sessionId/select', async (req, res, next) => {
     session.selectedSuggestionId = suggestionId;
     session.status = 'selected';
     session.script = undefined;
+    session.video = undefined;
     await session.save();
 
     return res.json({
@@ -165,6 +168,84 @@ router.post('/:sessionId/script/approve', async (req, res, next) => {
       sessionId: session.id,
       status: session.status,
       script: session.script,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:sessionId/video', async (req, res, next) => {
+  try {
+    const session = await TopicSession.findById(req.params.sessionId);
+    if (!session) {
+      return res.status(404).json({ error: '주제 세션을 찾을 수 없습니다.' });
+    }
+
+    if (!session.script || session.script.status !== 'approved') {
+      return res.status(400).json({ error: '먼저 스크립트를 승인해 주세요.' });
+    }
+
+    if (session.status === 'video_approved' || session.video?.status === 'approved') {
+      return res.status(400).json({ error: '승인된 영상은 다시 생성할 수 없습니다.' });
+    }
+
+    if (!['script_approved', 'video_ready', 'video_rendering'].includes(session.status)) {
+      return res.status(400).json({ error: '영상을 생성할 수 있는 상태가 아닙니다.' });
+    }
+
+    const nextVersion = session.video?.version ? session.video.version + 1 : 1;
+    session.status = 'video_rendering';
+    await session.save();
+
+    try {
+      const video = await renderVideoFromScript({
+        sessionId: session.id,
+        script: session.script,
+        version: nextVersion,
+      });
+
+      session.video = video;
+      session.status = 'video_ready';
+      await session.save();
+
+      return res.status(201).json({
+        sessionId: session.id,
+        status: session.status,
+        video: session.video,
+      });
+    } catch (error) {
+      session.status = 'script_approved';
+      await session.save();
+      throw error;
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:sessionId/video/approve', async (req, res, next) => {
+  try {
+    const session = await TopicSession.findById(req.params.sessionId);
+    if (!session) {
+      return res.status(404).json({ error: '주제 세션을 찾을 수 없습니다.' });
+    }
+
+    if (!session.video || session.status !== 'video_ready') {
+      return res.status(400).json({ error: '승인할 영상 초안이 없습니다.' });
+    }
+
+    if (session.video.status === 'approved') {
+      return res.status(400).json({ error: '이미 승인된 영상입니다.' });
+    }
+
+    session.video.status = 'approved';
+    session.status = 'video_approved';
+    await session.save();
+
+    return res.json({
+      sessionId: session.id,
+      status: session.status,
+      video: session.video,
     });
   } catch (error) {
     next(error);

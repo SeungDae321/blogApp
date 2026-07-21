@@ -44,6 +44,22 @@ const scriptSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const videoSchema = new mongoose.Schema(
+  {
+    version: { type: Number, default: 1 },
+    status: {
+      type: String,
+      enum: ['draft', 'approved'],
+      default: 'draft',
+    },
+    fileName: { type: String, required: true },
+    url: { type: String, required: true },
+    durationSeconds: { type: Number, default: 0 },
+    voice: { type: String, default: 'nova' },
+  },
+  { _id: false }
+);
+
 const topicSessionSchema = new mongoose.Schema(
   {
     seed: {
@@ -79,9 +95,21 @@ const topicSessionSchema = new mongoose.Schema(
       type: scriptSchema,
       default: null,
     },
+    video: {
+      type: videoSchema,
+      default: null,
+    },
     status: {
       type: String,
-      enum: ['proposed', 'selected', 'script_ready', 'script_approved'],
+      enum: [
+        'proposed',
+        'selected',
+        'script_ready',
+        'script_approved',
+        'video_rendering',
+        'video_ready',
+        'video_approved',
+      ],
       default: 'proposed',
     },
   },

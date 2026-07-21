@@ -381,6 +381,24 @@
   gap: 0.75rem;
 }
 
+.video-panel {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  animation: rise 0.55s ease both;
+}
+
+.video-player {
+  display: block;
+  width: min(100%, 320px);
+  aspect-ratio: 9 / 16;
+  margin: 0 0 1.25rem;
+  border-radius: 18px;
+  background: #061616;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -39,3 +39,19 @@ export async function approveScript(sessionId) {
   })
   return parseJson(response)
 }
+
+export async function generateVideo(sessionId) {
+  const response = await fetch(`/api/topics/${sessionId}/video`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  return parseJson(response)
+}
+
+export async function approveVideo(sessionId) {
+  const response = await fetch(`/api/topics/${sessionId}/video/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  return parseJson(response)
+}

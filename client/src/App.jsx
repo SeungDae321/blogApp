@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import {
   approveScript,
+  approveVideo,
   generateScript,
+  generateVideo,
   selectTopic,
   suggestTopics,
 } from './api/topics'
@@ -18,17 +20,25 @@ function App() {
   const [confirmed, setConfirmed] = useState(null)
   const [script, setScript] = useState(null)
   const [scriptApproved, setScriptApproved] = useState(false)
+  const [video, setVideo] = useState(null)
+  const [videoApproved, setVideoApproved] = useState(false)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [scriptLoading, setScriptLoading] = useState(false)
   const [approving, setApproving] = useState(false)
+  const [videoLoading, setVideoLoading] = useState(false)
+  const [approvingVideo, setApprovingVideo] = useState(false)
   const [error, setError] = useState('')
 
-  const stepLabel = scriptApproved
-    ? 'STEP 02 · 스크립트 승인'
-    : script || selecting || scriptLoading
-      ? 'STEP 02 · 스크립트'
-      : 'STEP 01 · 주제 선정'
+  const stepLabel = videoApproved
+    ? 'STEP 03 · 영상 승인'
+    : video || videoLoading
+      ? 'STEP 03 · 영상'
+      : scriptApproved
+        ? 'STEP 02 · 스크립트 승인'
+        : script || selecting || scriptLoading
+          ? 'STEP 02 · 스크립트'
+          : 'STEP 01 · 주제 선정'
 
   async function handleSuggest(event) {
     event.preventDefault()
@@ -37,6 +47,8 @@ function App() {
     setSelectedId(null)
     setScript(null)
     setScriptApproved(false)
+    setVideo(null)
+    setVideoApproved(false)
     setWasCorrected(false)
     setCorrectedSeed('')
     setOriginalSeed('')
@@ -70,10 +82,25 @@ function App() {
       const data = await generateScript(activeSessionId)
       setScript(data.script)
       setScriptApproved(false)
+      setVideo(null)
+      setVideoApproved(false)
     } catch (err) {
       setError(err.message)
     } finally {
       setScriptLoading(false)
+    }
+  }
+
+  async function requestVideo(activeSessionId) {
+    setVideoLoading(true)
+    try {
+      const data = await generateVideo(activeSessionId)
+      setVideo(data.video)
+      setVideoApproved(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setVideoLoading(false)
     }
   }
 
@@ -83,6 +110,8 @@ function App() {
     setSelecting(true)
     setScript(null)
     setScriptApproved(false)
+    setVideo(null)
+    setVideoApproved(false)
 
     try {
       const data = await selectTopic(sessionId, selectedId)
@@ -110,10 +139,33 @@ function App() {
       const data = await approveScript(sessionId)
       setScript(data.script)
       setScriptApproved(true)
+      await requestVideo(sessionId)
     } catch (err) {
       setError(err.message)
     } finally {
       setApproving(false)
+    }
+  }
+
+  async function handleRegenerateVideo() {
+    if (!sessionId || videoApproved) return
+    setError('')
+    await requestVideo(sessionId)
+  }
+
+  async function handleApproveVideo() {
+    if (!sessionId || !video) return
+    setError('')
+    setApprovingVideo(true)
+
+    try {
+      const data = await approveVideo(sessionId)
+      setVideo(data.video)
+      setVideoApproved(true)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setApprovingVideo(false)
     }
   }
 
@@ -130,8 +182,8 @@ function App() {
         <section className="intro">
           <h1>어떤 주제로 쇼츠를 만들까요?</h1>
           <p>
-            관심 키워드를 넣으면 숏폼용 주제 후보를 최대 5개까지 제안합니다.
-            마음에 드는 하나를 고르면 스크립트 초안까지 이어서 만듭니다.
+            관심 키워드를 넣으면 주제 제안, 스크립트, 템플릿 영상까지 이어서
+            만듭니다.
           </p>
         </section>
 
@@ -146,7 +198,7 @@ function App() {
               placeholder="예: 아침 루틴, 직장인 재테크, 홈트레이닝"
               maxLength={120}
               autoComplete="off"
-              disabled={loading || selecting || scriptLoading}
+              disabled={loading || selecting || scriptLoading || videoLoading}
             />
             <button type="submit" disabled={loading || !seed.trim()}>
               {loading ? 'AI가 주제 제안 중…' : '주제 제안'}
@@ -272,14 +324,63 @@ function App() {
                   type="button"
                   className="confirm"
                   onClick={handleApproveScript}
-                  disabled={approving || scriptLoading}
+                  disabled={approving || scriptLoading || videoLoading}
                 >
                   {approving ? '승인 중…' : '이 스크립트로 진행'}
                 </button>
               </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {videoLoading ? (
+          <p className="script-loading" role="status">
+            TTS와 자막으로 영상을 렌더하는 중… 잠시만 기다려 주세요.
+          </p>
+        ) : null}
+
+        {video ? (
+          <section className="video-panel" aria-live="polite">
+            <div className="script-head">
+              <h2>영상 미리보기</h2>
+              <p>
+                약 {video.durationSeconds}초 · 버전 {video.version} · 보이스{' '}
+                {video.voice}
+                {videoApproved ? ' · 승인됨' : ''}
+              </p>
+            </div>
+
+            <video
+              key={video.url}
+              className="video-player"
+              src={video.url}
+              controls
+              playsInline
+            />
+
+            {!videoApproved ? (
+              <div className="actions script-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={handleRegenerateVideo}
+                  disabled={videoLoading || approvingVideo}
+                >
+                  다시 생성
+                </button>
+                <button
+                  type="button"
+                  className="confirm"
+                  onClick={handleApproveVideo}
+                  disabled={approvingVideo || videoLoading}
+                >
+                  {approvingVideo ? '승인 중…' : '이 영상으로 진행'}
+                </button>
+              </div>
             ) : (
               <p className="next-note">
-                스크립트가 승인되었습니다. 다음 단계(영상 생성)는 이후 이어서 붙입니다.
+                영상이 승인되었습니다. 다음 단계(플랫폼 업로드)는 이후 이어서
+                붙입니다.
               </p>
             )}
           </section>
