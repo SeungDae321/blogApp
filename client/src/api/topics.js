@@ -23,3 +23,19 @@ export async function selectTopic(sessionId, suggestionId) {
   })
   return parseJson(response)
 }
+
+export async function generateScript(sessionId) {
+  const response = await fetch(`/api/topics/${sessionId}/script`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  return parseJson(response)
+}
+
+export async function approveScript(sessionId) {
+  const response = await fetch(`/api/topics/${sessionId}/script/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  return parseJson(response)
+}

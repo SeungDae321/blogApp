@@ -120,16 +120,27 @@
 }
 
 .seed-row button,
-.confirm {
+.confirm,
+.secondary {
   border: 0;
   border-radius: 14px;
-  background: var(--accent);
-  color: #06201d;
   font: inherit;
   font-weight: 700;
   padding: 0.95rem 1.35rem;
   cursor: pointer;
   transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+}
+
+.seed-row button,
+.confirm {
+  background: var(--accent);
+  color: #06201d;
+}
+
+.secondary {
+  background: transparent;
+  color: var(--soft);
+  border: 1px solid var(--line);
 }
 
 .seed-row button:hover:not(:disabled),
@@ -138,8 +149,15 @@
   background: #49d8c8;
 }
 
+.secondary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(46, 196, 182, 0.55);
+  color: var(--ink);
+}
+
 .seed-row button:disabled,
-.confirm:disabled {
+.confirm:disabled,
+.secondary:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -276,6 +294,93 @@
   font-size: 0.92rem;
 }
 
+.script-loading {
+  margin: 1.5rem 0 0;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.script-panel {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  animation: rise 0.55s ease both;
+}
+
+.script-head h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+.script-head p {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+}
+
+.script-block {
+  margin-bottom: 1rem;
+}
+
+.script-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.script-block p {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.beat-list {
+  list-style: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.beat-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(8, 24, 24, 0.35);
+  padding: 0.9rem 1rem;
+}
+
+.beat-order {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.beat-list strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--ink);
+}
+
+.beat-list p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.script-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -295,7 +400,8 @@
   }
 
   .seed-row button,
-  .confirm {
+  .confirm,
+  .secondary {
     width: 100%;
   }
 }

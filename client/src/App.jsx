@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { selectTopic, suggestTopics } from './api/topics'
+import {
+  approveScript,
+  generateScript,
+  selectTopic,
+  suggestTopics,
+} from './api/topics'
 import './App.css'
 
 function App() {
@@ -11,15 +16,27 @@ function App() {
   const [wasCorrected, setWasCorrected] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
   const [confirmed, setConfirmed] = useState(null)
+  const [script, setScript] = useState(null)
+  const [scriptApproved, setScriptApproved] = useState(false)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState(false)
+  const [scriptLoading, setScriptLoading] = useState(false)
+  const [approving, setApproving] = useState(false)
   const [error, setError] = useState('')
+
+  const stepLabel = scriptApproved
+    ? 'STEP 02 · 스크립트 승인'
+    : script || selecting || scriptLoading
+      ? 'STEP 02 · 스크립트'
+      : 'STEP 01 · 주제 선정'
 
   async function handleSuggest(event) {
     event.preventDefault()
     setError('')
     setConfirmed(null)
     setSelectedId(null)
+    setScript(null)
+    setScriptApproved(false)
     setWasCorrected(false)
     setCorrectedSeed('')
     setOriginalSeed('')
@@ -47,18 +64,56 @@ function App() {
     }
   }
 
+  async function requestScript(activeSessionId) {
+    setScriptLoading(true)
+    try {
+      const data = await generateScript(activeSessionId)
+      setScript(data.script)
+      setScriptApproved(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setScriptLoading(false)
+    }
+  }
+
   async function handleConfirm() {
     if (!sessionId || !selectedId) return
     setError('')
     setSelecting(true)
+    setScript(null)
+    setScriptApproved(false)
 
     try {
       const data = await selectTopic(sessionId, selectedId)
       setConfirmed(data.selectedSuggestion)
+      await requestScript(sessionId)
     } catch (err) {
       setError(err.message)
     } finally {
       setSelecting(false)
+    }
+  }
+
+  async function handleRegenerateScript() {
+    if (!sessionId || scriptApproved) return
+    setError('')
+    await requestScript(sessionId)
+  }
+
+  async function handleApproveScript() {
+    if (!sessionId || !script) return
+    setError('')
+    setApproving(true)
+
+    try {
+      const data = await approveScript(sessionId)
+      setScript(data.script)
+      setScriptApproved(true)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setApproving(false)
     }
   }
 
@@ -68,7 +123,7 @@ function App() {
 
       <header className="brand-bar">
         <p className="brand">Framecast</p>
-        <p className="step">STEP 01 · 주제 선정</p>
+        <p className="step">{stepLabel}</p>
       </header>
 
       <main className="stage">
@@ -76,7 +131,7 @@ function App() {
           <h1>어떤 주제로 쇼츠를 만들까요?</h1>
           <p>
             관심 키워드를 넣으면 숏폼용 주제 후보를 최대 5개까지 제안합니다.
-            마음에 드는 하나를 고르면 다음 단계로 이어집니다.
+            마음에 드는 하나를 고르면 스크립트 초안까지 이어서 만듭니다.
           </p>
         </section>
 
@@ -91,7 +146,7 @@ function App() {
               placeholder="예: 아침 루틴, 직장인 재테크, 홈트레이닝"
               maxLength={120}
               autoComplete="off"
-              disabled={loading}
+              disabled={loading || selecting || scriptLoading}
             />
             <button type="submit" disabled={loading || !seed.trim()}>
               {loading ? '제안 중…' : '주제 제안'}
@@ -101,7 +156,7 @@ function App() {
 
         {error ? <p className="error" role="alert">{error}</p> : null}
 
-        {suggestions.length > 0 ? (
+        {suggestions.length > 0 && !script && !scriptLoading ? (
           <section className="suggestions" aria-live="polite">
             <div className="suggestions-head">
               <h2>제안된 주제</h2>
@@ -123,6 +178,7 @@ function App() {
                       className={`suggestion ${isActive ? 'is-active' : ''}`}
                       onClick={() => setSelectedId(item.id)}
                       aria-pressed={isActive}
+                      disabled={selecting}
                     >
                       <span className="suggestion-index">
                         {String(index + 1).padStart(2, '0')}
@@ -156,7 +212,76 @@ function App() {
             <h2>주제가 확정되었습니다</h2>
             <p className="confirmed-title">{confirmed.title}</p>
             <p>{confirmed.angle}</p>
-            <p className="next-note">다음 단계(영상 생성)는 이후 이어서 붙입니다.</p>
+          </section>
+        ) : null}
+
+        {scriptLoading ? (
+          <p className="script-loading" role="status">
+            스크립트 초안을 만드는 중…
+          </p>
+        ) : null}
+
+        {script ? (
+          <section className="script-panel" aria-live="polite">
+            <div className="script-head">
+              <h2>스크립트 초안</h2>
+              <p>
+                약 {script.estimatedSeconds}초 · 버전 {script.version}
+                {scriptApproved ? ' · 승인됨' : ''}
+              </p>
+            </div>
+
+            <div className="script-block">
+              <span className="script-label">제목</span>
+              <p>{script.title}</p>
+            </div>
+
+            <div className="script-block">
+              <span className="script-label">훅</span>
+              <p>{script.hook}</p>
+            </div>
+
+            <ol className="beat-list">
+              {script.beats.map((beat) => (
+                <li key={beat.order}>
+                  <span className="beat-order">{String(beat.order).padStart(2, '0')}</span>
+                  <div>
+                    <strong>{beat.onScreen}</strong>
+                    <p>{beat.narration}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <div className="script-block">
+              <span className="script-label">CTA</span>
+              <p>{script.cta}</p>
+            </div>
+
+            {!scriptApproved ? (
+              <div className="actions script-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={handleRegenerateScript}
+                  disabled={scriptLoading || approving}
+                >
+                  다시 생성
+                </button>
+                <button
+                  type="button"
+                  className="confirm"
+                  onClick={handleApproveScript}
+                  disabled={approving || scriptLoading}
+                >
+                  {approving ? '승인 중…' : '이 스크립트로 진행'}
+                </button>
+              </div>
+            ) : (
+              <p className="next-note">
+                스크립트가 승인되었습니다. 다음 단계(영상 생성)는 이후 이어서 붙입니다.
+              </p>
+            )}
           </section>
         ) : null}
       </main>

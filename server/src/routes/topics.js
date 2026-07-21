@@ -1,8 +1,25 @@
 const express = require('express');
 const TopicSession = require('../models/TopicSession');
 const { generateTopicSuggestions } = require('../services/topicGenerator');
+const { generateScriptDraft } = require('../services/scriptGenerator');
 
 const router = express.Router();
+
+function serializeSession(session) {
+  return {
+    sessionId: session.id,
+    seed: session.seed,
+    originalSeed: session.originalSeed,
+    wasCorrected: session.wasCorrected,
+    status: session.status,
+    suggestions: session.suggestions,
+    selectedSuggestionId: session.selectedSuggestionId,
+    selectedSuggestion: session.selectedSuggestion,
+    script: session.script || null,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+  };
+}
 
 router.post('/suggest', async (req, res, next) => {
   try {
@@ -41,18 +58,7 @@ router.get('/:sessionId', async (req, res, next) => {
       return res.status(404).json({ error: '주제 세션을 찾을 수 없습니다.' });
     }
 
-    return res.json({
-      sessionId: session.id,
-      seed: session.seed,
-      originalSeed: session.originalSeed,
-      wasCorrected: session.wasCorrected,
-      status: session.status,
-      suggestions: session.suggestions,
-      selectedSuggestionId: session.selectedSuggestionId,
-      selectedSuggestion: session.selectedSuggestion,
-      createdAt: session.createdAt,
-      updatedAt: session.updatedAt,
-    });
+    return res.json(serializeSession(session));
   } catch (error) {
     next(error);
   }
@@ -73,6 +79,7 @@ router.post('/:sessionId/select', async (req, res, next) => {
 
     session.selectedSuggestionId = suggestionId;
     session.status = 'selected';
+    session.script = undefined;
     await session.save();
 
     return res.json({
@@ -81,6 +88,84 @@ router.post('/:sessionId/select', async (req, res, next) => {
       status: session.status,
       selectedSuggestionId: session.selectedSuggestionId,
       selectedSuggestion: selected,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:sessionId/script', async (req, res, next) => {
+  try {
+    const session = await TopicSession.findById(req.params.sessionId);
+    if (!session) {
+      return res.status(404).json({ error: '주제 세션을 찾을 수 없습니다.' });
+    }
+
+    if (!session.selectedSuggestionId) {
+      return res.status(400).json({ error: '먼저 주제를 선택해 주세요.' });
+    }
+
+    if (session.status === 'script_approved' || session.script?.status === 'approved') {
+      return res.status(400).json({ error: '승인된 스크립트는 다시 생성할 수 없습니다.' });
+    }
+
+    if (!['selected', 'script_ready'].includes(session.status)) {
+      return res.status(400).json({ error: '스크립트를 생성할 수 있는 상태가 아닙니다.' });
+    }
+
+    const topic = session.selectedSuggestion;
+    if (!topic) {
+      return res.status(400).json({ error: '선택된 주제를 찾을 수 없습니다.' });
+    }
+
+    const nextVersion = session.script?.version ? session.script.version + 1 : 1;
+    const draft = generateScriptDraft({
+      seed: session.seed,
+      topic,
+      version: nextVersion,
+    });
+
+    session.script = {
+      ...draft,
+      version: nextVersion,
+      status: 'draft',
+    };
+    session.status = 'script_ready';
+    await session.save();
+
+    return res.status(201).json({
+      sessionId: session.id,
+      status: session.status,
+      script: session.script,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:sessionId/script/approve', async (req, res, next) => {
+  try {
+    const session = await TopicSession.findById(req.params.sessionId);
+    if (!session) {
+      return res.status(404).json({ error: '주제 세션을 찾을 수 없습니다.' });
+    }
+
+    if (!session.script || session.status !== 'script_ready') {
+      return res.status(400).json({ error: '승인할 스크립트 초안이 없습니다.' });
+    }
+
+    if (session.script.status === 'approved') {
+      return res.status(400).json({ error: '이미 승인된 스크립트입니다.' });
+    }
+
+    session.script.status = 'approved';
+    session.status = 'script_approved';
+    await session.save();
+
+    return res.json({
+      sessionId: session.id,
+      status: session.status,
+      script: session.script,
     });
   } catch (error) {
     next(error);

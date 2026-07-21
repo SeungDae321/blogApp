@@ -10,6 +10,40 @@ const suggestionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const scriptBeatSchema = new mongoose.Schema(
+  {
+    order: { type: Number, required: true },
+    narration: { type: String, required: true },
+    onScreen: { type: String, required: true },
+  },
+  { _id: false }
+);
+
+const scriptSchema = new mongoose.Schema(
+  {
+    version: { type: Number, default: 1 },
+    title: { type: String, required: true },
+    hook: { type: String, required: true },
+    beats: {
+      type: [scriptBeatSchema],
+      validate: {
+        validator(value) {
+          return Array.isArray(value) && value.length >= 3 && value.length <= 4;
+        },
+        message: 'script beats must contain 3 to 4 items',
+      },
+    },
+    cta: { type: String, required: true },
+    estimatedSeconds: { type: Number, default: 30 },
+    status: {
+      type: String,
+      enum: ['draft', 'approved'],
+      default: 'draft',
+    },
+  },
+  { _id: false }
+);
+
 const topicSessionSchema = new mongoose.Schema(
   {
     seed: {
@@ -41,9 +75,13 @@ const topicSessionSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    script: {
+      type: scriptSchema,
+      default: null,
+    },
     status: {
       type: String,
-      enum: ['proposed', 'selected'],
+      enum: ['proposed', 'selected', 'script_ready', 'script_approved'],
       default: 'proposed',
     },
   },
