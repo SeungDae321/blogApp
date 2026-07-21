@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.DS_Store
+coverage/
+*.log
+.vite/
+client/dist/
+server/node_modules/
+client/node_modules/
+server/storage/videos/*
+server/storage/assets/*
+server/storage/tmp/
+server/assets/fonts/*
+!server/assets/fonts/.gitkeep
+!server/storage/videos/.gitkeep
+!server/storage/assets/.gitkeep

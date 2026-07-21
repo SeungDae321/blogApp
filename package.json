@@ -1,18 +1,15 @@
 {
-  "name": "blogapp",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "framecast",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Short-form content automation (YouTube Shorts / Reels / TikTok)",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "npm run dev --prefix server & npm run dev --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "start": "npm run start --prefix server",
+    "test": "npm run test --prefix server",
+    "install:all": "npm install --prefix server && npm install --prefix client"
   },
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "body-parser": "^1.20.2",
-    "ejs": "^3.1.9",
-    "express": "^4.18.2",
-    "method-override": "^3.0.0",
-    "mongoose": "^7.4.0"
-  }
+  "license": "ISC"
 }
