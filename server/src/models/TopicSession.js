@@ -18,6 +18,16 @@ const topicSessionSchema = new mongoose.Schema(
       trim: true,
       maxlength: 120,
     },
+    originalSeed: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 120,
+    },
+    wasCorrected: {
+      type: Boolean,
+      default: false,
+    },
     suggestions: {
       type: [suggestionSchema],
       validate: {

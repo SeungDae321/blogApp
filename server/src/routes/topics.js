@@ -1,17 +1,21 @@
 const express = require('express');
 const TopicSession = require('../models/TopicSession');
-const { generateTopicSuggestions, normalizeSeed } = require('../services/topicGenerator');
+const { generateTopicSuggestions } = require('../services/topicGenerator');
 
 const router = express.Router();
 
 router.post('/suggest', async (req, res, next) => {
   try {
-    const seed = normalizeSeed(req.body?.seed);
     const count = req.body?.count;
-    const suggestions = generateTopicSuggestions(seed, count);
+    const { originalSeed, seed, wasCorrected, suggestions } = generateTopicSuggestions(
+      req.body?.seed,
+      count
+    );
 
     const session = await TopicSession.create({
       seed,
+      originalSeed: wasCorrected ? originalSeed : seed,
+      wasCorrected,
       suggestions,
       status: 'proposed',
     });
@@ -19,6 +23,8 @@ router.post('/suggest', async (req, res, next) => {
     res.status(201).json({
       sessionId: session.id,
       seed: session.seed,
+      originalSeed: session.originalSeed,
+      wasCorrected: session.wasCorrected,
       status: session.status,
       suggestions: session.suggestions,
       createdAt: session.createdAt,
@@ -38,6 +44,8 @@ router.get('/:sessionId', async (req, res, next) => {
     return res.json({
       sessionId: session.id,
       seed: session.seed,
+      originalSeed: session.originalSeed,
+      wasCorrected: session.wasCorrected,
       status: session.status,
       suggestions: session.suggestions,
       selectedSuggestionId: session.selectedSuggestionId,

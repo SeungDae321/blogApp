@@ -45,11 +45,33 @@ const ANGLES = [
   },
 ];
 
+/** Standalone Hangul jamo (e.g. ㅂ, ㄱ) left behind by IME typos. */
+const HANGUL_JAMO =
+  /[\u1100-\u11FF\u3131-\u318E\uA960-\uA97F\uD7B0-\uD7FF]/g;
+
 function normalizeSeed(seed) {
   return String(seed || '')
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 120);
+}
+
+/**
+ * Light typo cleanup for seed keywords.
+ * Removes leftover Hangul jamo and collapses whitespace again.
+ */
+function correctSeed(seedInput) {
+  const originalSeed = normalizeSeed(seedInput);
+  const seed = originalSeed
+    .replace(HANGUL_JAMO, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    originalSeed,
+    seed,
+    wasCorrected: Boolean(originalSeed) && originalSeed !== seed,
+  };
 }
 
 function pickAngles(count) {
@@ -63,9 +85,16 @@ function pickAngles(count) {
  * Swap this module later for an LLM-backed generator with the same return shape.
  */
 function generateTopicSuggestions(seedInput, count = 5) {
-  const seed = normalizeSeed(seedInput);
-  if (!seed) {
+  const { originalSeed, seed, wasCorrected } = correctSeed(seedInput);
+
+  if (!originalSeed) {
     const error = new Error('주제를 입력해 주세요.');
+    error.status = 400;
+    throw error;
+  }
+
+  if (!seed) {
+    const error = new Error('교정 후 유효한 주제가 없습니다. 다시 입력해 주세요.');
     error.status = 400;
     throw error;
   }
@@ -73,15 +102,23 @@ function generateTopicSuggestions(seedInput, count = 5) {
   const safeCount = Math.min(5, Math.max(1, Number(count) || 5));
   const angles = pickAngles(safeCount);
 
-  return angles.map((template) => ({
+  const suggestions = angles.map((template) => ({
     id: nanoid(10),
     title: template.title(seed),
     angle: template.angle(seed),
     hook: template.hook(seed),
   }));
+
+  return {
+    originalSeed,
+    seed,
+    wasCorrected,
+    suggestions,
+  };
 }
 
 module.exports = {
   generateTopicSuggestions,
   normalizeSeed,
+  correctSeed,
 };

@@ -6,6 +6,9 @@ function App() {
   const [seed, setSeed] = useState('')
   const [sessionId, setSessionId] = useState(null)
   const [suggestions, setSuggestions] = useState([])
+  const [correctedSeed, setCorrectedSeed] = useState('')
+  const [originalSeed, setOriginalSeed] = useState('')
+  const [wasCorrected, setWasCorrected] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
   const [confirmed, setConfirmed] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -17,15 +20,27 @@ function App() {
     setError('')
     setConfirmed(null)
     setSelectedId(null)
+    setWasCorrected(false)
+    setCorrectedSeed('')
+    setOriginalSeed('')
     setLoading(true)
 
     try {
       const data = await suggestTopics(seed)
       setSessionId(data.sessionId)
       setSuggestions(data.suggestions)
+      setCorrectedSeed(data.seed)
+      setOriginalSeed(data.originalSeed || seed.trim())
+      setWasCorrected(Boolean(data.wasCorrected))
+      if (data.wasCorrected && data.seed) {
+        setSeed(data.seed)
+      }
     } catch (err) {
       setSuggestions([])
       setSessionId(null)
+      setWasCorrected(false)
+      setCorrectedSeed('')
+      setOriginalSeed('')
       setError(err.message)
     } finally {
       setLoading(false)
@@ -90,7 +105,12 @@ function App() {
           <section className="suggestions" aria-live="polite">
             <div className="suggestions-head">
               <h2>제안된 주제</h2>
-              <p>“{seed.trim()}” 기준으로 뽑은 후보입니다.</p>
+              {wasCorrected ? (
+                <p className="correction-note" role="status">
+                  ‘{originalSeed}’ → ‘{correctedSeed}’으로 교정해 제안했어요.
+                </p>
+              ) : null}
+              <p>“{correctedSeed || seed.trim()}” 기준으로 뽑은 후보입니다.</p>
             </div>
 
             <ul className="suggestion-list">
