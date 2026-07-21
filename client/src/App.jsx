@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   approveScript,
   approveVideo,
   generateScript,
   generateVideo,
+  searchAssets,
+  selectAsset,
   selectTopic,
   suggestTopics,
+  updateScript,
+  uploadAsset,
 } from './api/topics'
 import './App.css'
 
@@ -19,26 +23,46 @@ function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [confirmed, setConfirmed] = useState(null)
   const [script, setScript] = useState(null)
+  const [scriptDraft, setScriptDraft] = useState(null)
   const [scriptApproved, setScriptApproved] = useState(false)
+  const [asset, setAsset] = useState(null)
+  const [assetQuery, setAssetQuery] = useState('')
+  const [assetResults, setAssetResults] = useState([])
+  const [selectedAssetId, setSelectedAssetId] = useState(null)
   const [video, setVideo] = useState(null)
   const [videoApproved, setVideoApproved] = useState(false)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [scriptLoading, setScriptLoading] = useState(false)
+  const [savingScript, setSavingScript] = useState(false)
   const [approving, setApproving] = useState(false)
+  const [assetSearching, setAssetSearching] = useState(false)
+  const [assetUploading, setAssetUploading] = useState(false)
   const [videoLoading, setVideoLoading] = useState(false)
   const [approvingVideo, setApprovingVideo] = useState(false)
   const [error, setError] = useState('')
 
+  const inAssetStep = scriptApproved && !video && !videoLoading
   const stepLabel = videoApproved
     ? 'STEP 03 · 영상 승인'
     : video || videoLoading
       ? 'STEP 03 · 영상'
-      : scriptApproved
-        ? 'STEP 02 · 스크립트 승인'
+      : inAssetStep
+        ? 'STEP 02.5 · 에셋'
         : script || selecting || scriptLoading
           ? 'STEP 02 · 스크립트'
           : 'STEP 01 · 주제 선정'
+
+  useEffect(() => {
+    if (script && !scriptApproved) {
+      setScriptDraft({
+        title: script.title,
+        hook: script.hook,
+        cta: script.cta,
+        beats: script.beats.map((beat) => ({ ...beat })),
+      })
+    }
+  }, [script, scriptApproved])
 
   async function handleSuggest(event) {
     event.preventDefault()
@@ -46,7 +70,11 @@ function App() {
     setConfirmed(null)
     setSelectedId(null)
     setScript(null)
+    setScriptDraft(null)
     setScriptApproved(false)
+    setAsset(null)
+    setAssetResults([])
+    setSelectedAssetId(null)
     setVideo(null)
     setVideoApproved(false)
     setWasCorrected(false)
@@ -61,6 +89,7 @@ function App() {
       setCorrectedSeed(data.seed)
       setOriginalSeed(data.originalSeed || seed.trim())
       setWasCorrected(Boolean(data.wasCorrected))
+      setAssetQuery(data.seed || seed.trim())
       if (data.wasCorrected && data.seed) {
         setSeed(data.seed)
       }
@@ -82,6 +111,7 @@ function App() {
       const data = await generateScript(activeSessionId)
       setScript(data.script)
       setScriptApproved(false)
+      setAsset(null)
       setVideo(null)
       setVideoApproved(false)
     } catch (err) {
@@ -109,7 +139,9 @@ function App() {
     setError('')
     setSelecting(true)
     setScript(null)
+    setScriptDraft(null)
     setScriptApproved(false)
+    setAsset(null)
     setVideo(null)
     setVideoApproved(false)
 
@@ -130,21 +162,98 @@ function App() {
     await requestScript(sessionId)
   }
 
+  async function handleSaveScript() {
+    if (!sessionId || !scriptDraft || scriptApproved) return
+    setError('')
+    setSavingScript(true)
+    try {
+      const data = await updateScript(sessionId, scriptDraft)
+      setScript(data.script)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingScript(false)
+    }
+  }
+
   async function handleApproveScript() {
     if (!sessionId || !script) return
     setError('')
     setApproving(true)
 
     try {
+      if (scriptDraft) {
+        const saved = await updateScript(sessionId, scriptDraft)
+        setScript(saved.script)
+      }
       const data = await approveScript(sessionId)
       setScript(data.script)
       setScriptApproved(true)
-      await requestVideo(sessionId)
+      setAssetQuery((prev) => prev || seed || correctedSeed)
+      await handleAssetSearch(sessionId, assetQuery || seed || correctedSeed)
     } catch (err) {
       setError(err.message)
     } finally {
       setApproving(false)
     }
+  }
+
+  async function handleAssetSearch(activeSessionId = sessionId, query = assetQuery) {
+    if (!activeSessionId) return
+    setAssetSearching(true)
+    setError('')
+    try {
+      const data = await searchAssets(activeSessionId, query)
+      setAssetResults(data.results || [])
+      setAssetQuery(data.query || query)
+    } catch (err) {
+      setAssetResults([])
+      setError(err.message)
+    } finally {
+      setAssetSearching(false)
+    }
+  }
+
+  async function handleSelectPexelsAsset(item) {
+    if (!sessionId) return
+    setError('')
+    try {
+      const data = await selectAsset(sessionId, {
+        source: 'pexels',
+        externalId: item.id,
+        fileUrl: item.fileUrl,
+        previewUrl: item.previewUrl,
+        mediaType: item.mediaType,
+        query: assetQuery,
+      })
+      setAsset(data.asset)
+      setSelectedAssetId(item.id)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleUploadAsset(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !sessionId) return
+    setAssetUploading(true)
+    setError('')
+    try {
+      const data = await uploadAsset(sessionId, file)
+      setAsset(data.asset)
+      setSelectedAssetId(`upload:${data.asset.fileName}`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setAssetUploading(false)
+    }
+  }
+
+  async function handleRenderFromAsset() {
+    if (!sessionId || !asset) return
+    setError('')
+    await requestVideo(sessionId)
   }
 
   async function handleRegenerateVideo() {
@@ -169,6 +278,16 @@ function App() {
     }
   }
 
+  function updateBeat(index, field, value) {
+    setScriptDraft((prev) => {
+      if (!prev) return prev
+      const beats = prev.beats.map((beat, i) =>
+        i === index ? { ...beat, [field]: value } : beat
+      )
+      return { ...prev, beats }
+    })
+  }
+
   return (
     <div className="page">
       <div className="atmosphere" aria-hidden="true" />
@@ -180,10 +299,11 @@ function App() {
 
       <main className="stage">
         <section className="intro">
-          <h1>어떤 주제로 쇼츠를 만들까요?</h1>
+          <h1>팁형 숏폼을 반자동으로 만듭니다</h1>
           <p>
-            관심 키워드를 넣으면 주제 제안, 스크립트, 템플릿 영상까지 이어서
-            만듭니다.
+            AI가 전부 그리는 영상이 아니라, 대본을 다듬고 배경(B-roll)을 고른 뒤
+            TTS+자막 템플릿으로 합성합니다. 품질은 좋은 배경과 훅 문구에서
+            나옵니다.
           </p>
         </section>
 
@@ -273,42 +393,83 @@ function App() {
           </p>
         ) : null}
 
-        {script ? (
+        {script && scriptDraft ? (
           <section className="script-panel" aria-live="polite">
             <div className="script-head">
-              <h2>스크립트 초안</h2>
+              <h2>스크립트 {scriptApproved ? '확정' : '편집'}</h2>
               <p>
-                약 {script.estimatedSeconds}초 · 버전 {script.version}
-                {scriptApproved ? ' · 승인됨' : ''}
+                버전 {script.version}
+                {scriptApproved ? ' · 승인됨' : ' · 원하는 문장으로 수정하세요'}
               </p>
             </div>
 
-            <div className="script-block">
+            <label className="field">
               <span className="script-label">제목</span>
-              <p>{script.title}</p>
-            </div>
+              <input
+                value={scriptDraft.title}
+                disabled={scriptApproved}
+                onChange={(e) =>
+                  setScriptDraft((prev) => ({ ...prev, title: e.target.value }))
+                }
+              />
+            </label>
 
-            <div className="script-block">
+            <label className="field">
               <span className="script-label">훅</span>
-              <p>{script.hook}</p>
-            </div>
+              <textarea
+                rows={2}
+                value={scriptDraft.hook}
+                disabled={scriptApproved}
+                onChange={(e) =>
+                  setScriptDraft((prev) => ({ ...prev, hook: e.target.value }))
+                }
+              />
+            </label>
 
-            <ol className="beat-list">
-              {script.beats.map((beat) => (
-                <li key={beat.order}>
-                  <span className="beat-order">{String(beat.order).padStart(2, '0')}</span>
-                  <div>
-                    <strong>{beat.onScreen}</strong>
-                    <p>{beat.narration}</p>
+            <ol className="beat-edit-list">
+              {scriptDraft.beats.map((beat, index) => (
+                <li key={beat.order || index}>
+                  <span className="beat-order">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div className="beat-fields">
+                    <label>
+                      <span>화면 문구</span>
+                      <input
+                        value={beat.onScreen}
+                        disabled={scriptApproved}
+                        onChange={(e) =>
+                          updateBeat(index, 'onScreen', e.target.value)
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>나레이션</span>
+                      <textarea
+                        rows={2}
+                        value={beat.narration}
+                        disabled={scriptApproved}
+                        onChange={(e) =>
+                          updateBeat(index, 'narration', e.target.value)
+                        }
+                      />
+                    </label>
                   </div>
                 </li>
               ))}
             </ol>
 
-            <div className="script-block">
+            <label className="field">
               <span className="script-label">CTA</span>
-              <p>{script.cta}</p>
-            </div>
+              <textarea
+                rows={2}
+                value={scriptDraft.cta}
+                disabled={scriptApproved}
+                onChange={(e) =>
+                  setScriptDraft((prev) => ({ ...prev, cta: e.target.value }))
+                }
+              />
+            </label>
 
             {!scriptApproved ? (
               <div className="actions script-actions">
@@ -316,17 +477,115 @@ function App() {
                   type="button"
                   className="secondary"
                   onClick={handleRegenerateScript}
-                  disabled={scriptLoading || approving}
+                  disabled={scriptLoading || approving || savingScript}
                 >
                   다시 생성
                 </button>
                 <button
                   type="button"
+                  className="secondary"
+                  onClick={handleSaveScript}
+                  disabled={savingScript || approving}
+                >
+                  {savingScript ? '저장 중…' : '수정 저장'}
+                </button>
+                <button
+                  type="button"
                   className="confirm"
                   onClick={handleApproveScript}
-                  disabled={approving || scriptLoading || videoLoading}
+                  disabled={approving || scriptLoading || savingScript}
                 >
-                  {approving ? '승인 중…' : '이 스크립트로 진행'}
+                  {approving ? '승인 중…' : '스크립트 승인 후 배경 고르기'}
+                </button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {inAssetStep ? (
+          <section className="asset-panel" aria-live="polite">
+            <div className="script-head">
+              <h2>배경 에셋 선택</h2>
+              <p>
+                Pexels에서 검색하거나, 원하는 동영상/이미지를 직접 업로드하세요.
+              </p>
+            </div>
+
+            <form
+              className="asset-search"
+              onSubmit={(event) => {
+                event.preventDefault()
+                handleAssetSearch()
+              }}
+            >
+              <input
+                value={assetQuery}
+                onChange={(e) => setAssetQuery(e.target.value)}
+                placeholder="예: home workout, morning routine"
+              />
+              <button type="submit" disabled={assetSearching}>
+                {assetSearching ? '검색 중…' : '검색'}
+              </button>
+              <label className="upload-btn">
+                {assetUploading ? '업로드 중…' : '내 파일 업로드'}
+                <input
+                  type="file"
+                  accept="video/*,image/*"
+                  hidden
+                  onChange={handleUploadAsset}
+                  disabled={assetUploading}
+                />
+              </label>
+            </form>
+
+            {assetResults.length > 0 ? (
+              <ul className="asset-grid">
+                {assetResults.map((item) => {
+                  const active = selectedAssetId === item.id
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`asset-card ${active ? 'is-active' : ''}`}
+                        onClick={() => handleSelectPexelsAsset(item)}
+                      >
+                        <img src={item.previewUrl} alt="" />
+                        <span>{item.photographer || 'Pexels'}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="muted-note">
+                검색 결과가 없어도 업로드로 바로 진행할 수 있습니다.
+              </p>
+            )}
+
+            {asset ? (
+              <div className="selected-asset">
+                <p>
+                  선택됨 · {asset.source} · {asset.mediaType}
+                </p>
+                {asset.previewUrl ? (
+                  asset.source === 'upload' && asset.mediaType === 'video' ? (
+                    <video
+                      src={asset.fileUrl || asset.previewUrl}
+                      muted
+                      playsInline
+                      controls
+                    />
+                  ) : (
+                    <img src={asset.previewUrl} alt="선택된 배경" />
+                  )
+                ) : null}
+                <button
+                  type="button"
+                  className="confirm"
+                  onClick={handleRenderFromAsset}
+                  disabled={videoLoading}
+                >
+                  이 배경으로 영상 만들기
                 </button>
               </div>
             ) : null}
@@ -335,7 +594,7 @@ function App() {
 
         {videoLoading ? (
           <p className="script-loading" role="status">
-            TTS와 자막으로 영상을 렌더하는 중… 잠시만 기다려 주세요.
+            B-roll 위에 TTS와 자막을 합성하는 중… 잠시만 기다려 주세요.
           </p>
         ) : null}
 

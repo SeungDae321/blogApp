@@ -14,6 +14,7 @@
     "express": "^4.21.2",
     "mongodb-memory-server": "^10.1.4",
     "mongoose": "^8.12.1",
+    "multer": "^2.2.0",
     "nanoid": "^3.3.11",
     "openai": "^6.48.0"
   }

@@ -9,7 +9,9 @@ client/dist/
 server/node_modules/
 client/node_modules/
 server/storage/videos/*
+server/storage/assets/*
 server/storage/tmp/
 server/assets/fonts/*
 !server/assets/fonts/.gitkeep
 !server/storage/videos/.gitkeep
+!server/storage/assets/.gitkeep

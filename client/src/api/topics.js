@@ -32,10 +32,47 @@ export async function generateScript(sessionId) {
   return parseJson(response)
 }
 
+export async function updateScript(sessionId, script) {
+  const response = await fetch(`/api/topics/${sessionId}/script`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(script),
+  })
+  return parseJson(response)
+}
+
 export async function approveScript(sessionId) {
   const response = await fetch(`/api/topics/${sessionId}/script/approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+  })
+  return parseJson(response)
+}
+
+export async function searchAssets(sessionId, query) {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  const response = await fetch(
+    `/api/topics/${sessionId}/assets/search?${params.toString()}`
+  )
+  return parseJson(response)
+}
+
+export async function uploadAsset(sessionId, file) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await fetch(`/api/topics/${sessionId}/assets/upload`, {
+    method: 'POST',
+    body: form,
+  })
+  return parseJson(response)
+}
+
+export async function selectAsset(sessionId, payload) {
+  const response = await fetch(`/api/topics/${sessionId}/assets/select`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   })
   return parseJson(response)
 }

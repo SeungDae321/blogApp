@@ -399,6 +399,149 @@
   object-fit: cover;
 }
 
+.field {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.field input,
+.field textarea,
+.beat-fields input,
+.beat-fields textarea,
+.asset-search input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(8, 24, 24, 0.45);
+  color: var(--ink);
+  padding: 0.8rem 0.95rem;
+  font: inherit;
+}
+
+.beat-edit-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.beat-edit-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  background: rgba(8, 24, 24, 0.35);
+}
+
+.beat-fields {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.beat-fields label,
+.field {
+  color: var(--muted);
+}
+
+.beat-fields span {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.82rem;
+}
+
+.asset-panel {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  animation: rise 0.55s ease both;
+}
+
+.asset-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.1rem;
+}
+
+.asset-search input {
+  flex: 1 1 220px;
+}
+
+.upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.95rem 1.2rem;
+  color: var(--soft);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.asset-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+
+.asset-card {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  padding: 0;
+  background: rgba(8, 24, 24, 0.35);
+  color: var(--muted);
+  cursor: pointer;
+  text-align: left;
+}
+
+.asset-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+}
+
+.asset-card span {
+  display: block;
+  padding: 0.45rem 0.55rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.asset-card.is-active {
+  border-color: var(--accent);
+}
+
+.selected-asset {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.selected-asset img,
+.selected-asset video {
+  width: min(100%, 220px);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  background: #061616;
+}
+
+.muted-note {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

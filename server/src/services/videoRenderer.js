@@ -10,6 +10,7 @@ const execFileAsync = promisify(execFile);
 const ROOT = path.join(__dirname, '../..');
 const STORAGE_DIR = path.join(ROOT, 'storage');
 const VIDEO_DIR = path.join(STORAGE_DIR, 'videos');
+const ASSET_DIR = path.join(STORAGE_DIR, 'assets');
 const TMP_DIR = path.join(STORAGE_DIR, 'tmp');
 const FONT_DIR = path.join(ROOT, 'assets/fonts');
 
@@ -21,7 +22,7 @@ const FONT_CANDIDATES = [
 ];
 
 function ensureDirs() {
-  for (const dir of [STORAGE_DIR, VIDEO_DIR, TMP_DIR, FONT_DIR]) {
+  for (const dir of [STORAGE_DIR, VIDEO_DIR, ASSET_DIR, TMP_DIR, FONT_DIR]) {
     fsSync.mkdirSync(dir, { recursive: true });
   }
 }
@@ -121,20 +122,64 @@ function buildDrawtextFilters(timedSegments, fontPath) {
       const text = escapeDrawtext(segment.caption);
       const start = segment.start.toFixed(3);
       const end = segment.end.toFixed(3);
+      // Tip format: captions sit in the lower third for B-roll readability.
       return (
         `drawtext=fontfile='${escapedFont}':` +
         `text='${text}':` +
-        `fontsize=64:fontcolor=white:borderw=3:bordercolor=black@0.65:` +
-        `line_spacing=12:text_align=C:` +
-        `x=(w-text_w)/2:y=(h-text_h)/2:` +
+        `fontsize=58:fontcolor=white:borderw=3:bordercolor=black@0.7:` +
+        `line_spacing=10:` +
+        `x=(w-text_w)/2:y=h*0.72-text_h/2:` +
         `enable='between(t\\,${start}\\,${end})'`
       );
     })
     .join(',');
 }
 
+async function resolveAssetLocalPath(asset, workDir) {
+  if (!asset) {
+    const error = new Error('배경 에셋이 없습니다.');
+    error.status = 400;
+    throw error;
+  }
+
+  if (asset.source === 'upload' && asset.fileName) {
+    const localPath = path.join(ASSET_DIR, asset.fileName);
+    if (!fsSync.existsSync(localPath)) {
+      const error = new Error('업로드된 에셋 파일을 찾을 수 없습니다.');
+      error.status = 400;
+      throw error;
+    }
+    return localPath;
+  }
+
+  const remoteUrl = asset.fileUrl;
+  if (!remoteUrl || remoteUrl.startsWith('/media/')) {
+    // Local media URL for upload-style assets without fileName edge case
+    if (asset.fileName) {
+      return path.join(ASSET_DIR, asset.fileName);
+    }
+    const error = new Error('에셋 파일 경로가 올바르지 않습니다.');
+    error.status = 400;
+    throw error;
+  }
+
+  const ext = asset.mediaType === 'image' ? '.jpg' : '.mp4';
+  const localPath = path.join(workDir, `broll-source${ext}`);
+  const response = await fetch(remoteUrl);
+  if (!response.ok) {
+    const error = new Error('배경 에셋을 다운로드하지 못했습니다.');
+    error.status = 502;
+    throw error;
+  }
+  const buffer = Buffer.from(await response.arrayBuffer());
+  await fs.writeFile(localPath, buffer);
+  return localPath;
+}
+
 async function renderWithFfmpeg({
   audioPath,
+  brollPath,
+  mediaType,
   outputPath,
   durationSeconds,
   timedSegments,
@@ -142,24 +187,35 @@ async function renderWithFfmpeg({
 }) {
   const titleFilter =
     `drawtext=fontfile='${escapeDrawtext(fontPath)}':` +
-    `text='Framecast':fontsize=36:fontcolor=0x2ec4b6:` +
+    `text='Framecast':fontsize=34:fontcolor=0x2ec4b6:` +
     `x=64:y=96`;
 
   const captionFilters = buildDrawtextFilters(timedSegments, fontPath);
-  const vf = [titleFilter, captionFilters].filter(Boolean).join(',');
+  const overlays = [titleFilter, captionFilters].filter(Boolean).join(',');
+
+  const scaleCrop =
+    'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30';
+
+  const filterComplex = `[0:v]${scaleCrop}[bg];[bg]${overlays}[vout]`;
+
+  const inputArgs =
+    mediaType === 'image'
+      ? ['-loop', '1', '-framerate', '30', '-i', brollPath, '-i', audioPath]
+      : ['-stream_loop', '-1', '-i', brollPath, '-i', audioPath];
 
   await execFileAsync(
     'ffmpeg',
     [
       '-y',
-      '-f',
-      'lavfi',
-      '-i',
-      `color=c=0x102a2a:s=1080x1920:d=${durationSeconds.toFixed(3)}`,
-      '-i',
-      audioPath,
-      '-vf',
-      vf,
+      ...inputArgs,
+      '-filter_complex',
+      filterComplex,
+      '-map',
+      '[vout]',
+      '-map',
+      '1:a:0',
+      '-t',
+      durationSeconds.toFixed(3),
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -171,18 +227,14 @@ async function renderWithFfmpeg({
       '+faststart',
       outputPath,
     ],
-    { maxBuffer: 10 * 1024 * 1024 }
+    { maxBuffer: 20 * 1024 * 1024 }
   );
 }
 
-async function cleanupFiles(paths) {
-  await Promise.all(paths.map((p) => fs.unlink(p).catch(() => {})));
-}
-
 /**
- * Render a 9:16 short-form MP4 from an approved script using OpenAI TTS + FFmpeg.
+ * Render a 9:16 tip-style MP4 from script + selected B-roll asset.
  */
-async function renderVideoFromScript({ sessionId, script, version }) {
+async function renderVideoFromScript({ sessionId, script, asset, version }) {
   ensureDirs();
 
   if (!process.env.OPENAI_API_KEY) {
@@ -223,10 +275,15 @@ async function renderVideoFromScript({ sessionId, script, version }) {
     const concatPath = path.join(workDir, 'narration.mp3');
     await concatMp3Files(segmentAudioPaths, concatPath);
 
+    const brollPath = await resolveAssetLocalPath(asset, workDir);
+    const mediaType = asset.mediaType === 'image' ? 'image' : 'video';
+
     const fileName = `${sessionId}-v${version}.mp4`;
     const outputPath = path.join(VIDEO_DIR, fileName);
     await renderWithFfmpeg({
       audioPath: concatPath,
+      brollPath,
+      mediaType,
       outputPath,
       durationSeconds: cursor,
       timedSegments,
@@ -251,4 +308,5 @@ module.exports = {
   renderVideoFromScript,
   ensureDirs,
   VIDEO_DIR,
+  ASSET_DIR,
 };

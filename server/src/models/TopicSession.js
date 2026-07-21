@@ -44,6 +44,27 @@ const scriptSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const assetSchema = new mongoose.Schema(
+  {
+    source: {
+      type: String,
+      enum: ['pexels', 'upload'],
+      required: true,
+    },
+    externalId: { type: String, default: null },
+    previewUrl: { type: String, default: null },
+    fileUrl: { type: String, default: null },
+    fileName: { type: String, default: null },
+    mediaType: {
+      type: String,
+      enum: ['video', 'image'],
+      required: true,
+    },
+    query: { type: String, default: null },
+  },
+  { _id: false }
+);
+
 const videoSchema = new mongoose.Schema(
   {
     version: { type: Number, default: 1 },
@@ -95,6 +116,10 @@ const topicSessionSchema = new mongoose.Schema(
       type: scriptSchema,
       default: null,
     },
+    asset: {
+      type: assetSchema,
+      default: null,
+    },
     video: {
       type: videoSchema,
       default: null,
@@ -106,6 +131,7 @@ const topicSessionSchema = new mongoose.Schema(
         'selected',
         'script_ready',
         'script_approved',
+        'asset_ready',
         'video_rendering',
         'video_ready',
         'video_approved',
